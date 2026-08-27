@@ -327,7 +327,8 @@ struct IgnoreMatcher(Vec<Gitignore>);
 impl IgnoreMatcher {
   fn is_ignore(&self, path: &Path, is_dir: bool) -> bool {
     for gitignore in &self.0 {
-      if path.starts_with(gitignore.path())
+      if path != gitignore.path()
+        && path.starts_with(gitignore.path())
         && gitignore
           .matched_path_or_any_parents(path, is_dir)
           .is_ignore()
@@ -1729,6 +1730,21 @@ mod pkgconfig_utils {
 mod tests {
   use super::*;
   use std::fs;
+
+  #[test]
+  fn ignore_matcher_respects_reincluded_paths() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    let root = temp_dir.path();
+    fs::create_dir(root.join("src")).unwrap();
+    fs::write(root.join(".taurignore"), "/*\n!/src\n!/*.toml\n!/*.rs\n").unwrap();
+
+    let matcher = build_ignore_matcher(root);
+
+    assert!(!matcher.is_ignore(root, true));
+    assert!(!matcher.is_ignore(&root.join("src"), true));
+    assert!(!matcher.is_ignore(&root.join("src/main.rs"), false));
+    assert!(matcher.is_ignore(&root.join("target"), true));
+  }
 
   fn app_settings_with_manifest(cargo_toml: &str) -> (tempfile::TempDir, RustAppSettings) {
     let temp_dir = tempfile::tempdir().unwrap();
